@@ -1,6 +1,6 @@
 export const contacts = {
-  author: {title:'联系作者', label:'作者 QQ', number:'0000000000'},
-  feedback: {title:'Bug 反馈', label:'反馈 QQ 群', number:'000000000'},
+  author: {title:'联系作者', label:'作者 QQ', number:'1198320557'},
+  feedback: {title:'Bug 反馈', label:'反馈 QQ 群', number:'831095482'},
 };
 
 export async function copyContact(key) {

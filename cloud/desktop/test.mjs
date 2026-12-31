@@ -99,7 +99,7 @@ try{
   await api('a','button',{selector:'[data-testid="toolbar-home"]'});
   await canvasClick(a,'a','[data-testid="toolbar-menu"]');await until(()=>api('a','markup').then(m=>m.html.includes('data-testid="menu-sheet"')),'original menu');
   await wait(350);await a.screenshot({path:path.join(out,'original-menu.png')});
-  for(const [index,number] of [[0,'0000000000'],[1,'000000000']]){
+  for(const [index,number] of [[0,'1198320557'],[1,'831095482']]){
     await api('a','button',{selector:'.menu-grid button:nth-last-child('+(2-index)+')'});
     await until(()=>api('a','markup').then(m=>m.html.includes(number)),'contact page number');
     await contextA.grantPermissions(['clipboard-read','clipboard-write']);

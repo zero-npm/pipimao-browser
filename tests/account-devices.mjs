@@ -185,7 +185,7 @@ try{
     },adUrl),'advertiser navigation in '+platform);
     await client.evaluate(()=>document.querySelector('[data-testid="toolbar-home"]').click());
     await until(()=>client.evaluate(()=>!!document.querySelector('.promotion-links a')),'ad home before manual navigation');
-    for(const [title,number] of [['联系作者','0000000000'],['Bug 反馈','000000000']]){
+    for(const [title,number] of [['联系作者','1198320557'],['Bug 反馈','831095482']]){
       await client.evaluate(()=>document.querySelector('[data-testid="toolbar-menu"]').click());
       await until(()=>client.evaluate(title=>{const b=[...document.querySelectorAll('.menu-grid button')].find(n=>n.textContent===title);if(!b)return false;b.click();return true},title),title+' entry');
       await until(()=>client.evaluate(number=>document.querySelector('.contact-page strong')?.textContent===number,number),title+' number');

@@ -8,6 +8,10 @@ Windows 桌面应用、Android 本地应用和供 iOS 浏览器访问的远程�
 
 ## 自行部署
 
-账号服务域名使用 `browser.example.invalid` 占位。构建自己的发行版时，将桌面和 Android 账号适配层指向自己的 HTTPS 服务，并在 `src/shared/contact.mjs` 填写用户支持联系方式。远程访问密钥由部署脚本生成到本地。签名材料与构建凭据由发布者自行提供。
+账号服务域名使用 `browser.example.invalid` 占位。构建自己的发行版时，将桌面和 Android 账号适配层指向自己的 HTTPS 服务。远程访问密钥由部署脚本生成到本地。签名材料与构建凭据由发布者自行提供。
 
 可选的 Egret 界面测试需要自有兼容性测试素材，测试源站由 `PIPIMAO_EGRET_TEST_ORIGIN` 指定。第三方组件说明见 [远程版依赖](cloud/desktop/THIRD_PARTY.md) 和 [容器沙箱配置](cloud/deploy/THIRD_PARTY.md)。
+
+## 联系方式
+
+联系作者 QQ：1198320557。Bug 反馈 QQ 群：831095482。
