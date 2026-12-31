@@ -1,7 +1,7 @@
 {
   "name": "pipimao-browser",
   "productName": "皮皮猫浏览器",
-  "version": "0.4.23",
+  "version": "0.4.24",
   "description": "皮皮猫浏览器 · 手机式桌面浏览器",
   "private": true,
   "type": "module",

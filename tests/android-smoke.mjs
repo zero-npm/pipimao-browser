@@ -41,7 +41,17 @@ let backgroundDomHits=0;
 const networkTrace=[],serverTiming={requests:0,finished:0,closedEarly:0,maxMs:0};
 const eventLoop=monitorEventLoopDelay({resolution:20});eventLoop.enable();
 
+let compatSubmissions=0;
 const game=await createHttpGame((req,res)=>{
+  if(req.url.startsWith('/compat-record/')){
+    const body = req.url.endsWith('/one') ? '<a href="/compat-record/two">Next fixture</a>' :
+      req.url.endsWith('/two') ? '<form action="/compat-record/done"><input name="answer" aria-label="Fixture answer"><button>Save fixture</button></form>' :
+      '<output>Recorded</output>';
+    if(req.url==='/compat-record/done?answer=profile91')compatSubmissions++;
+    res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});
+    res.end('<meta name="viewport" content="width=device-width,initial-scale=1"><style>input,button,a{display:block;font-size:20px;padding:8px}</style>'+body);
+    return true;
+  }
   if(handleLegacyFixture(req,res))return true;
   if(handleAiFixture(req,res))return true;
   if(process.env.PIPIMAO_ANDROID_MATRIX==='overnight'){
@@ -172,7 +182,8 @@ function readDownloadedFile(uri,name,directory){
       assert.equal(serial,'emulator-5612');assert.equal(device('shell','id','-u'),'0');
       return spawnSync(adb,['-s',serial,'exec-out','cat',`/data/media/${deviceUser}/Download/皮皮猫/`+name],{maxBuffer:16*1024*1024});
     }
-    return spawnSync(adb,['-s',serial,'exec-out','run-as',appPackage,'cat',directory+'/'+name],{maxBuffer:16*1024*1024});
+    // The app's scoped-storage URI is authoritative on Android 10+.
+    return spawnSync(adb,['-s',serial,'exec-out','content','read','--user',deviceUser,'--uri',uri],{maxBuffer:16*1024*1024});
   }
   return spawnSync(adb,['-s',serial,'exec-out','content','read','--user',deviceUser,'--uri',uri],{maxBuffer:16*1024*1024});
 }
@@ -253,7 +264,7 @@ async function checkCanvasOcr(){
 async function verify(){
 try{
   const sdk=Number(device('shell','getprop','ro.build.version.sdk'));
-  assert.ok(sdk>=30,'Android 11 or newer required for independent window surfaces');
+  assert.ok(sdk>=28,'Android 9 or newer required for independent WebView data directories');
   const apk=path.resolve(process.env.PIPIMAO_TEST_APK||'android/app/build/outputs/apk/debug/app-debug.apk');
   const apkSha256=createHash('sha256').update(await fs.readFile(apk)).digest('hex');
   if(process.env.PIPIMAO_TEST_REUSE_APK==='1'){
@@ -287,6 +298,49 @@ try{
     }
   }
 
+  const legacyTest=process.env.PIPIMAO_ANDROID_MATRIX==='legacy-compat';
+  if(legacyTest){
+    assert.equal(initial.capabilities.isolated,false);assert.equal(initial.capabilities.legacyDom,true);
+    await newTab();
+    const start=game.origin+'/compat-record/one',end=game.origin+'/compat-record/done?answer=profile91';
+    await evaluate(ui,`window.pipimao.navigate(${JSON.stringify(start)})`);await waitPage(start);
+    await evaluate(ui,"window.pipimao.recording('start')");
+    async function tapTarget(label){
+      for(let i=0;i<4;i++){
+        const xml=device('exec-out','uiautomator','dump','/dev/tty');
+        for(const tag of xml.match(/<node\b[^>]+>/g)||[]){
+          if(!(tag.includes('text="'+label+'"')||tag.includes('content-desc="'+label+'"')||(label==='Fixture answer'&&tag.includes('class="android.widget.EditText"')&&tag.includes('resource-id=""'))))continue;
+          const m=tag.match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);if(!m)continue;
+          device('shell','input','tap',String((+m[1]+ +m[3])>>1),String((+m[2]+ +m[4])>>1));return;
+        }
+        await delay(300);
+      }
+      throw Error('Fixture control was not visible: '+label);
+    }
+    await tapTarget('Next fixture');await waitPage(game.origin+'/compat-record/two');
+    await tapTarget('Fixture answer');device('shell','input','text','profile91');await tapTarget('Save fixture');await waitPage(end);
+    const id=(await evaluate(ui,'window.pipimao.getState()')).script.recording.id;
+    await evaluate(ui,`window.pipimao.recording('finish',{id:${JSON.stringify(id)}})`);
+    const review=(await evaluate(ui,'window.pipimao.getState()')).script.recording;
+    assert.deepEqual(review.steps.map(s=>s.type),['navigate-url','click-text','submit-form'],JSON.stringify(review));
+    assert.equal(review.steps[2].inputs[0].value,'profile91');assert.equal(review.steps[2].submit,true);
+    const recorded=createDefaultScriptConfig();recorded.steps=review.steps;
+    await evaluate(ui,`window.pipimao.recording('discard',{id:${JSON.stringify(id)}})`);
+    assert.equal((await run(recorded)).status,'completed');await waitPage(end);
+    assert.equal(compatSubmissions,2,'one real submission and one replay');
+    await evaluate(ui,`window.pipimao.navigate(${JSON.stringify(game.origin+'/compat-record/two')})`);
+    await waitPage(game.origin+'/compat-record/two');
+    await evaluate(ui,"window.pipimao.recording('start')");
+    await tapTarget('Fixture answer');device('shell','input','text','stillfocused');
+    const focusedId=(await evaluate(ui,'window.pipimao.getState()')).script.recording.id;
+    await evaluate(ui,`window.pipimao.recording('finish',{id:${JSON.stringify(focusedId)}})`);
+    const pending=(await evaluate(ui,'window.pipimao.getState()')).script.recording.steps.at(-1);
+    assert.equal(pending?.submit,false);assert.equal(pending.inputs[0].value,'stillfocused');
+    await evaluate(ui,`window.pipimao.recording('discard',{id:${JSON.stringify(focusedId)}})`);
+
+    await closeTestWindows();
+    console.log('PASS cross-page recording and replay');
+  }
   if(process.env.PIPIMAO_ANDROID_MATRIX==='download-diagnostic'){
     await evaluate(ui,'window.pipimao.settings({askDownload:false})');
     const entry=game.origin+'/download-entry';await evaluate(ui,'window.pipimao.navigate('+JSON.stringify(entry)+')');await waitPage(entry);
@@ -764,9 +818,25 @@ try{
     const windowState=await evaluate(ui,'window.pipimao.getState()');
     assert.equal(windowState.activeId,id);
     const visiblePage=await connectWebsite(game.origin,'android-player-'+ids.indexOf(id));
-    try{assert.match(await evaluate(visiblePage,'document.body.innerText'),/金币：10/);}
-    finally{visiblePage.close();}
+    try{
+      assert.match(await evaluate(visiblePage,'document.body.innerText'),/金币：10/);
+      if(legacyTest){
+        assert.equal(await evaluate(visiblePage,"localStorage.getItem('compat-profile')"),null);
+        await evaluate(visiblePage,`localStorage.setItem('compat-profile',${JSON.stringify(id)})`);
+      }
+    }finally{visiblePage.close();}
     assert.equal(game.operations.length,before,'revealing the saved page cannot repeat the site action');
+  }
+  if(legacyTest){
+    assert.equal(game.operations.length,cycles*2);
+    for(const [i,id] of ids.entries()){
+      await evaluate(ui,`window.pipimao.tab('activate',${JSON.stringify(id)})`);
+      const accountPage=await connectWebsite(game.origin,'android-player-'+i);
+      try{assert.equal(await evaluate(accountPage,"localStorage.getItem('compat-profile')"),id);}
+      finally{accountPage.close();}
+    }
+    const result={passed:true,localStorageIsolated:true,provider:initial.capabilities.webViewVersion,sdk,independentProfiles:2,backgroundLogins:2,backgroundClicks:game.operations.length,crossPageRecorded:true,focusedInputFlushed:true,replayedSubmissions:compatSubmissions-1};
+    await fs.writeFile(path.join(out,'result.json'),JSON.stringify(result));console.log(out,result);return;
   }
   await evaluate(ui,"window.pipimao.find('金币')");
   let find;

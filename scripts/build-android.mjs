@@ -23,6 +23,7 @@ if(await fs.realpath(root)!==path.resolve(root))throw Error('Unexpected Android 
 for(const dir of ['runtime','ui'])await fs.rm(path.join(root,dir),{recursive:true,force:true});
 await fs.mkdir(root+'/runtime',{recursive:true});
 await build({entryPoints:['src/platforms/android/recorder-entry.ts'],outfile:root+'/runtime/recorder.js',bundle:true,minify:true,platform:'browser',format:'iife',target:'chrome83'});
+await build({entryPoints:['src/platforms/android/legacy-page.ts'],outfile:root+'/runtime/legacy-page.js',bundle:true,minify:true,platform:'browser',format:'iife',target:'chrome83'});
 await fs.cp('dist-renderer',root+'/ui',{recursive:true});
 // Same renderer source and styles; only JavaScript syntax is lowered for old WebView.
 for(const name of await fs.readdir('dist-renderer/assets'))if(name.endsWith('.js')){

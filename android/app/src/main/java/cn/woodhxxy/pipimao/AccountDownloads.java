@@ -63,6 +63,7 @@ final class AccountDownloads {
         String standard=android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS).getAbsolutePath()+"/皮皮猫";
         String legacy=owner.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS).getAbsolutePath();
         if(!directory.equals(standard)&&!directory.equals(legacy))throw new IOException("下载目录来自其他设备或未获授权，请重新选择本机目录");
+        if(android.os.Build.VERSION.SDK_INT<29)throw new IOException("PIPIMAO_PUBLIC_STORAGE_UNAVAILABLE:请确认使用本地下载或选择保存位置");
         ContentValues values=new ContentValues();values.put(MediaStore.Downloads.DISPLAY_NAME,job.source.getString("name"));values.put(MediaStore.Downloads.MIME_TYPE,job.mime());values.put(MediaStore.Downloads.RELATIVE_PATH,android.os.Environment.DIRECTORY_DOWNLOADS+"/皮皮猫");values.put(MediaStore.Downloads.IS_PENDING,1);values.put(MediaStore.Downloads.DATE_EXPIRES,System.currentTimeMillis()/1000+86400);
         try{
             Uri uri=owner.getContentResolver().insert(MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),values);

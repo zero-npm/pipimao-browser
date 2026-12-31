@@ -44,7 +44,11 @@ export class PortableBrowserTarget implements ScriptTarget {
   private async call<T = any>(action: IsolatedAction, args: unknown, deadline: number, signal: AbortSignal): Promise<T> {
     if (signal.aborted || Date.now() >= deadline) throw Error('脚本已停止或超时');
     const result = await this.port.evaluate<{value?: T; error?: string}>(`(()=>{try{return {value:globalThis.pipimaoIsolatedActions.${action}(${JSON.stringify(args)})}}catch(e){return {error:String(e.message||e)}}})()`, 'isolated', Math.max(1, deadline-Date.now()), signal);
-    if (result.error) throw Error(result.error); return result.value as T;
+    if (!result || typeof result !== 'object') {
+      throw new ScriptHaltError('当前页面未确认操作结果，请核对页面后再运行');
+    }
+    if (result.error) throw Error(result.error);
+    return result.value as T;
   }
   async navigateUrl(step: Parameters<ScriptTarget['navigateUrl']>[0], timeout: number, signal: AbortSignal) {
     await this.port.navigate(normalizeScriptUrl(step.url, this.port.url()), timeout, signal); return '已打开网页，主页面加载完成';

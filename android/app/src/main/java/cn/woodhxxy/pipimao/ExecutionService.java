@@ -74,6 +74,7 @@ public class ExecutionService extends Service {
     private void attachSurface(Window window,Message request) throws RemoteException {
         Bundle values=request.getData();
         String id=values.getString("id");
+        if(Build.VERSION.SDK_INT<30){window.panel.update(values);return;}
         SurfaceControlViewHost previous=surfaces.remove(id);
         if(previous!=null)previous.release();
         if(window.web.getParent() instanceof ViewGroup parent)parent.removeView(window.web);
@@ -121,7 +122,7 @@ public class ExecutionService extends Service {
         try{JSONObject result=new JSONObject().put("id",id).put("value",value==null?JSONObject.NULL:value);TrustedView.deliver(runtime,"pipimaoAndroidNativeReceive",result);}catch(Exception ignored){}
     }
     void error(String id,String message){
-        if(profileMode()){profileReply(id,null,message);return;}
+        if(profileMode()){profileReply(id,null,message==null||message.isEmpty()?"网页执行结果未确认，请核对当前页面":message);return;}
         try{TrustedView.deliver(runtime,"pipimaoAndroidNativeReceive",new JSONObject().put("id",id).put("error",message==null?"原生操作失败":message));}catch(Exception ignored){}
     }
     void profileReply(String id,Object value,String error){
@@ -155,7 +156,7 @@ public class ExecutionService extends Service {
                     JSONObject saved=null;File file=new File(getFilesDir(),"state.json");if(file.exists())saved=new JSONObject(new String(Files.readAllBytes(file.toPath()),StandardCharsets.UTF_8));
                     boolean isolated=WebViewFeature.isFeatureSupported(WebViewFeature.JS_INJECTION_IN_FRAME_AND_WORLD),profiles=WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE);
                     android.content.pm.PackageInfo provider=WebView.getCurrentWebViewPackage();
-                    reply(id,object("foreground",activity!=null&&activity.foreground,"data",saved==null?JSONObject.NULL:saved,"debug",BuildConfig.DEBUG,"userAgent",WebSettings.getDefaultUserAgent(this),"downloadPath",android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS).getAbsolutePath()+"/皮皮猫","legacyDownloadPath",getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS).getAbsolutePath(),"capabilities",object("browser",true,"isolated",isolated,"profiles",true,"plugins",profiles,"webViewVersion",provider==null?"":provider.versionName)));
+                    reply(id,object("foreground",activity!=null&&activity.foreground,"data",saved==null?JSONObject.NULL:saved,"debug",BuildConfig.DEBUG,"userAgent",WebSettings.getDefaultUserAgent(this),"downloadPath",android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS).getAbsolutePath()+"/皮皮猫","legacyDownloadPath",getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS).getAbsolutePath(),"capabilities",object("browser",true,"isolated",isolated,"profiles",true,"legacyDom",!isolated&&WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER),"plugins",profiles,"webViewVersion",provider==null?"":provider.versionName)));
                 }
                 case "storage.write" -> {File file=new File(getFilesDir(),"state.json"),tmp=new File(getFilesDir(),"state.json.tmp");Files.write(tmp.toPath(),d.getJSONObject("data").toString().getBytes(StandardCharsets.UTF_8));Files.move(tmp.toPath(),file.toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING,java.nio.file.StandardCopyOption.ATOMIC_MOVE);reply(id,null);}
                 case "ui.publish" -> {lastState=d;initialized=true;if(activity!=null)activity.sendUi(d);for(String queued:new ArrayList<>(uiQueue))invokeUi(queued);uiQueue.clear();reply(id,null);}
@@ -179,7 +180,7 @@ public class ExecutionService extends Service {
                         .setOnCancelListener(dialog->reply(requestId,false)).show();
                 }
                 case "download.view" -> {if(activity==null)throw new IllegalStateException("请先返回应用查看文件");activity.viewDownload(d);reply(id,null);}
-                case "web.print" -> {Window w=window(d);webUrl(w.web.getUrl());if(profileSlot<0||profileSlot>=100)throw new IllegalStateException("打印账号空间无效");startActivity(new Intent().setClassName(this,getPackageName()+".ProfilePrintActivity"+profileSlot).putExtra("windowId",w.id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));reply(id,null);}
+                case "web.print" -> {Window w=window(d);webUrl(w.web.getUrl());if(profileSlot<0||profileSlot>=100)throw new IllegalStateException("打印账号空间无效");startActivity(new Intent().setClassName(this,ExecutionService.class.getPackage().getName()+".ProfilePrintActivity"+profileSlot).putExtra("windowId",w.id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));reply(id,null);}
                 case "activity.action" -> {if(activity==null)throw new IllegalStateException("请先返回应用");if(!d.optString("action").equals("fullscreen"))throw new IllegalArgumentException("未知系统操作");activity.fullscreen();reply(id,null);}
                 case "plugin.run" -> {String job=d.getString("job");if(plugins.containsKey(job))throw new IllegalStateException("插件已在执行");plugins.put(job,new PluginSandbox(this,id,d));}
                 case "plugin.reply" -> {PluginSandbox plugin=plugins.get(d.getString("job"));if(plugin!=null)plugin.response(d);reply(id,null);}
@@ -204,9 +205,10 @@ public class ExecutionService extends Service {
                 }
                 case "web.record.control" -> {window(d).recordControl(requestId,d);}
                 case "web.execute" -> {Window w=window(d);if(d.optString("world").equals("isolated")){
-                    if(w.proxy==null)throw new IllegalStateException("WEB_DOCUMENT_NOT_READY");
+                    if(w.proxy==null||!w.isolatedReady)throw new IllegalStateException("WEB_DOCUMENT_NOT_READY");
                     final String key=id;w.proxy.executeJavaScript(d.getString("code"),new WebViewOutcomeReceiver<String,JavaScriptExecutionException>(){public void onResult(String value){try{reply(key,new JSONTokener(value).nextValue());}catch(Exception e){error(key,e.getMessage());}}public void onError(JavaScriptExecutionException e){error(key,e.getMessage());}});
-                }else{final String key=id;w.web.evaluateJavascript(d.getString("code"),value->{try{reply(key,new JSONTokener(value).nextValue());}catch(Exception e){error(key,e.getMessage());}});}}
+                }else{if(d.optString("world").equals("legacy-dom")&&(!w.legacyDom||!w.legacyReady))throw new IllegalStateException("WEB_DOCUMENT_NOT_READY");
+                final String key=id;w.web.evaluateJavascript(d.getString("code"),value->{try{reply(key,new JSONTokener(value).nextValue());}catch(Exception e){error(key,e.getMessage());}});}}
                 case "web.capture" -> {
                     Window w=window(d);
                     JSONObject rect=d.optJSONObject("rect"),selection=d.optJSONObject("selection");
@@ -234,9 +236,8 @@ public class ExecutionService extends Service {
                 case "web.close" -> {
                     String key=d.getString("id");
                     pendingSurfaces.remove(key);
-                    SurfaceControlViewHost surface=surfaces.remove(key);
-                    if(surface!=null)surface.release();
-                    Window w=windows.remove(key);
+                    if(Build.VERSION.SDK_INT>=30){SurfaceControlViewHost surface=surfaces.remove(key);if(surface!=null)surface.release();}
+                    Window w=windows.remove(key);if(w!=null&&w.panel!=null)w.panel.close();
                     if(w!=null){if(w.web.getParent() instanceof ViewGroup group)group.removeView(w.web);w.web.destroy();}
                     reply(id,null);
                 }
@@ -335,6 +336,12 @@ public class ExecutionService extends Service {
     }
     final class Window {
         final String id,profile;final boolean privateMode; final WebView web; JavaScriptReplyProxy proxy;String waiting,recordingToken="",recordWaiting,findQuery="";boolean recordClosing=false,resend=false,navigationStarted=false;
+        LegacyWindowPanel panel;
+        boolean legacyDom,legacyReady,isolatedReady;
+        int documentGeneration;
+        String legacyScript;
+        long lastInput;
+        int captureBudget;
         final Map<String,String> requestMethods=Collections.synchronizedMap(new LinkedHashMap<>());
         void requested(WebResourceRequest request){synchronized(requestMethods){String url=request.getUrl().toString(),old=requestMethods.get(url),method=request.getMethod();requestMethods.put(url,old==null||old.equals(method)?method:"UNKNOWN");while(requestMethods.size()>256)requestMethods.remove(requestMethods.keySet().iterator().next());}}
         void reload(){
@@ -368,6 +375,7 @@ public class ExecutionService extends Service {
             profile=options.getString("profile");privateMode=options.optBoolean("private");
             if(!profileMode())throw new IllegalStateException("网页必须在独立账号进程中创建");
             web=new WebView(ExecutionService.this);
+            if(Build.VERSION.SDK_INT<30)panel=new LegacyWindowPanel(web);
             web.setDownloadListener((url,ua,disposition,mime,length)->{try{if(downloads==null)downloads=new AccountDownloads(ExecutionService.this);downloads.offered(this,url,ua,disposition,mime,length,requestMethods.getOrDefault(url,"UNKNOWN"));if(waiting!=null){String request=waiting;waiting=null;event(true);reply(request,null);}}catch(Exception error){try{emit("pipimaoAndroidNotice",object("text","无法开始下载："+error.getMessage()));}catch(Exception ignored){}}});
             web.setFindListener((index,matches,done)->{if(done)try{emit("pipimaoAndroidFind",object("id",id,"query",findQuery,"index",index,"matches",matches));}catch(Exception ignored){}});
             WebSettings s=web.getSettings();s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setTextZoom(100);s.setMediaPlaybackRequiresUserGesture(true);s.setSupportMultipleWindows(false);
@@ -381,6 +389,28 @@ public class ExecutionService extends Service {
                 String recorder=readAsset("runtime/recorder.js");
                 WebViewCompat.addJavaScriptOnEvent(web,recorder,WebViewCompat.INJECTION_EVENT_DOCUMENT_START,Set.of("*"),world);
             }
+            else if(WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)){
+                legacyDom=true;
+                legacyScript=readAsset("runtime/legacy-page.js");
+                WebViewCompat.addWebMessageListener(web,"PipimaoCapture",Set.of("*"),(view,msg,origin,mainFrame,sender)->{
+                    if(!mainFrame||!("https".equals(origin.getScheme())||"http".equals(origin.getScheme()))||recordingToken.isEmpty()||!legacyReady)return;
+                    try{
+                        String text=msg.getData();if(text==null||text.length()>65536)return;
+                        JSONObject payload=new JSONObject(text);
+                        if(payload.optBoolean("flushed")&&recordWaiting!=null){
+                            String done=recordWaiting;recordWaiting=null;
+                            if(recordClosing){recordingToken="";recordClosing=false;}reply(done,null);return;
+                        }
+                        if(captureBudget<=0||SystemClock.uptimeMillis()-lastInput>5000)return;
+                        String type=payload.optJSONObject("step")==null?"":payload.getJSONObject("step").optString("type");
+                        if(!payload.has("warning")&&!type.equals("click-text")&&!type.equals("submit-form"))return;
+                        captureBudget--;
+                        emit("pipimaoAndroidRecordingEvent",object("id",id,"channel","recorder:event","args",new JSONArray().put(recordingToken).put(payload)));
+                    }catch(Exception ignored){}
+                });
+                web.setOnTouchListener((v,e)->{if(e.getActionMasked()==MotionEvent.ACTION_DOWN||e.getActionMasked()==MotionEvent.ACTION_UP){lastInput=SystemClock.uptimeMillis();captureBudget=6;}return false;});
+                web.setOnKeyListener((v,key,e)->{lastInput=SystemClock.uptimeMillis();captureBudget=6;return false;});
+            }
             final String windowNavigation=readAsset("runtime/window-navigation.js");
             final boolean earlyNavigation=WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT);
             if(earlyNavigation)WebViewCompat.addDocumentStartJavaScript(web,windowNavigation,Set.of("*"));
@@ -393,12 +423,20 @@ public class ExecutionService extends Service {
                     return null;
                 }
                 @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){requested(r);String scheme=r.getUrl().getScheme();return !("http".equals(scheme)||"https".equals(scheme))||r.getUrl().toString().startsWith(TrustedView.ORIGIN);}
-                @Override public void onPageStarted(WebView v,String url,Bitmap icon){navigationStarted=true;proxy=null;if(!earlyNavigation)v.evaluateJavascript(windowNavigation,null);event(false,true);}
+                @Override public void onPageStarted(WebView v,String url,Bitmap icon){navigationStarted=true;proxy=null;documentGeneration++;legacyReady=false;isolatedReady=false;if(!earlyNavigation)v.evaluateJavascript(windowNavigation,null);event(false,true);}
                 @Override public void onFormResubmission(WebView v,Message dontResend,Message allowResend){
                     boolean allowed=resend;resend=false;
                     if(allowed)allowResend.sendToTarget();else {dontResend.sendToTarget();if(waiting!=null){String key=waiting;waiting=null;error(key,"历史表单页需要重新提交，请明确刷新后重试；未自动重发");}}
                 }
-                @Override public void onPageFinished(WebView v,String url){if(url.equals(web.getUrl()))finishNavigation();}
+                @Override public void onPageFinished(WebView v,String url){if(url.equals(web.getUrl())){
+                    if(legacyDom){int generation=documentGeneration;
+                        String start=recordingToken.isEmpty()?"":";globalThis.pipimaoCompatRecord('start')";
+                        web.evaluateJavascript(legacyScript+start+";true",value->{
+                            if(generation!=documentGeneration)return;
+                            legacyReady="true".equals(value);finishNavigation();
+                        });
+                    }else finishNavigation();
+                }}
                 @Override public void onReceivedHttpAuthRequest(WebView v,HttpAuthHandler handler,String host,String realm){
                     String proxyHost=accountProxy==null?null:accountProxy.host(),key=host+"|"+realm;
                     if(proxyHost!=null&&proxyHost.equalsIgnoreCase(host)&&mayAuthenticateProxy(proxyHost)&&!accountProxy.saved.optString("username").isEmpty()&&!accountProxy.password.isEmpty()&&proxyAuthTried.size()<256&&proxyAuthTried.add(key)){
@@ -418,6 +456,29 @@ public class ExecutionService extends Service {
             if(waiting!=null){String key=waiting;waiting=null;reply(key,null);}
         }
         void recordControl(String request,JSONObject data)throws Exception{
+            if(legacyDom){
+                String command=data.getString("command"),token=data.getString("token");
+                if(!Set.of("start","finish","flush","discard").contains(command))throw new IllegalArgumentException("录制命令无效");
+                if(!command.equals("start")&&!token.equals(recordingToken))throw new IllegalStateException("录制已失效");
+                if(!legacyReady)throw new IllegalStateException("请等待网页加载后再操作录制");
+                boolean starting=command.equals("start");
+                if(starting)recordingToken=token;
+                else{
+                    recordWaiting=request;recordClosing=!command.equals("flush");
+                    lastInput=SystemClock.uptimeMillis();captureBudget=1;
+                    main.postDelayed(()->{if(request.equals(recordWaiting)){
+                        recordWaiting=null;if(recordClosing){recordingToken="";recordClosing=false;}
+                        error(request,"最后一个录制动作未确认，请检查预览");
+                    }},1200);
+                }
+                web.evaluateJavascript("globalThis.pipimaoCompatRecord("+JSONObject.quote(command)+");true",value->{
+                    if(starting){
+                        if("true".equals(value))reply(request,null);
+                        else{recordingToken="";error(request,"网页录制器未就绪");}
+                    }
+                });
+                return;
+            }
             if(proxy==null)throw new IllegalStateException("隔离录制世界尚未就绪");
             String command=data.getString("command"),token=data.getString("token");
             if(command.equals("start")){recordingToken=token;proxy.postMessage(object("channel","recorder:control","value",object("command",command,"token",token)).toString());reply(request,null);return;}
@@ -427,11 +488,14 @@ public class ExecutionService extends Service {
         }
         void recordMessage(String text,JavaScriptReplyProxy source){
             try{
-                boolean firstReady=proxy!=source;proxy=source;
-                if("ready".equals(text)){if(firstReady&&!recordingToken.isEmpty())source.postMessage(object("channel","recorder:control","value",object("command","start","token",recordingToken)).toString());return;}
+                boolean firstReady=proxy!=source;
+                if("ready".equals(text)){if(proxy==null)proxy=source;if(firstReady&&!recordingToken.isEmpty())source.postMessage(object("channel","recorder:control","value",object("command","start","token",recordingToken)).toString());return;}
                 if(text==null||text.length()>256*1024)return;JSONObject message=new JSONObject(text);
                 if("document-loaded".equals(message.optString("type"))){
-                    if(waiting!=null&&navigationStarted&&message.optString("url").equals(web.getUrl()))finishNavigation();
+                    if(message.optString("url").equals(web.getUrl())){
+                        proxy=source;isolatedReady=true;
+                        if(waiting!=null&&navigationStarted)finishNavigation();
+                    }
                     return;
                 }
                 if(!message.optString("type").equals("recorder"))return;
@@ -451,5 +515,5 @@ public class ExecutionService extends Service {
     static List<String> keys(JSONObject value){ArrayList<String> result=new ArrayList<>();value.keys().forEachRemaining(result::add);return result;}
     static List<String> strings(JSONArray array)throws JSONException{ArrayList<String> list=new ArrayList<>();for(int i=0;i<array.length();i++)list.add(array.getString(i));return list;}
     @Override public boolean onUnbind(Intent intent){if(profileMode())stopSelf();return false;}
-    @Override public void onDestroy(){if(downloads!=null)downloads.close();if(ocr!=null)ocr.close();for(Call call:calls.values())call.cancel();for(Runnable timer:timers.values())main.removeCallbacks(timer);for(PluginSandbox plugin:plugins.values())plugin.close();plugins.clear();for(Window w:windows.values())w.web.destroy();windows.clear();for(SurfaceControlViewHost surface:surfaces.values())surface.release();surfaces.clear();if(profiles!=null)profiles.close();if(runtime!=null)runtime.destroy();if(wakeLock!=null&&wakeLock.isHeld())wakeLock.release();io.shutdownNow();super.onDestroy();if(profileMode())android.os.Process.killProcess(android.os.Process.myPid());}
+    @Override public void onDestroy(){if(downloads!=null)downloads.close();if(ocr!=null)ocr.close();for(Call call:calls.values())call.cancel();for(Runnable timer:timers.values())main.removeCallbacks(timer);for(PluginSandbox plugin:plugins.values())plugin.close();plugins.clear();for(Window w:windows.values()){if(w.panel!=null)w.panel.close();w.web.destroy();}windows.clear();if(Build.VERSION.SDK_INT>=30)for(SurfaceControlViewHost surface:surfaces.values())surface.release();surfaces.clear();if(profiles!=null)profiles.close();if(runtime!=null)runtime.destroy();if(wakeLock!=null&&wakeLock.isHeld())wakeLock.release();io.shutdownNow();super.onDestroy();if(profileMode())android.os.Process.killProcess(android.os.Process.myPid());}
 }

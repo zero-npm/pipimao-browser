@@ -1,3 +1,4 @@
+import {legacyRecordedStep} from './legacy-recording.ts';
 import {runAiPageOperation} from "../../core/execution/ai-page-operation.ts";
 import {startWithStorageRecovery} from "../../core/downloads/storage-recovery.ts";
 import {prepareLegacyBundle} from '../../shared/legacy-bundle.ts';
@@ -212,6 +213,7 @@ async function ensureWeb(t:Window):Promise<void> {
 const visionQueue = new FrameQueue(1);
 function makeTarget(t:Window,values=Object.create(null)) {
   const execute=async(code:string,world:string,timeout:number,signal:AbortSignal)=>{
+    if(world==='isolated'&&!capabilities.isolated && capabilities.legacyDom)world='legacy-dom';
     if(world==='isolated'&&!capabilities.isolated)throw new ScriptHaltError('此网页操作需要 WebView 隔离执行接口，请更新内核');
     const deadline=Date.now()+timeout;
     await ensureWeb(t);
@@ -507,7 +509,7 @@ const methods:Record<string,(...args:any[])=>any>={
   recording:async(action:string,options:any={})=>{
     const t=current();
     if(action==='start'){
-      if(recording)throw Error('请先保存或丢弃现有录制');if(!capabilities.isolated)throw Error('请更新 WebView 后使用隔离录制');
+      if(recording)throw Error('请先保存或丢弃现有录制');if(!capabilities.isolated&&!capabilities.legacyDom)throw Error('当前 WebView 不支持页面录制');
       if(t.state.mode!=='web'||t.state.loading||t.state.error)throw Error('请先打开并等待网页加载完成');
       if(['running','paused'].includes(runner.get(t.state.id)?.status||''))throw Error('脚本执行中不能录制');
       recording={model:new ScriptRecording(uuid(),t.state.id,uuid,t.state.url),token:uuid(),base:structuredClone(config(t)),events:Promise.resolve()};
@@ -558,7 +560,7 @@ const methods:Record<string,(...args:any[])=>any>={
         if(!candidate?.text||!candidate.index)throw Error('没有唯一可见文字目标');
         value.model.add({...createClickTextStep(uuid()),text:candidate.text,index:candidate.index,caseSensitive:true,recognition:'auto'});
       }else if(payload?.warning)value.model.warn(String(payload.warning));
-      else if(payload?.step&&['click-text','submit-form'].includes(payload.step.type))value.model.add(payload.step,typeof payload.key==='string'?payload.key.slice(0,100):'');
+      else if(payload?.step&&['click-text','submit-form'].includes(payload.step.type))value.model.add(capabilities.legacyDom?legacyRecordedStep(payload.step):payload.step,typeof payload.key==='string'?payload.key.slice(0,100):'');
       else throw Error('不支持的页面动作');
     }catch{value.model.warn('有动作超出可录制范围，未录入；请检查并手动补充。');}
     publish();

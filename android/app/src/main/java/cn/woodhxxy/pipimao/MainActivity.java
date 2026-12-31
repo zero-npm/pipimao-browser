@@ -92,7 +92,7 @@ public final class MainActivity extends Activity {
             .setPositiveButton("保存到应用本地",(dialog,which)->{confirmingDownload=false;if(service!=null)service.reply(request,true);})
             .setOnCancelListener(dialog->{confirmingDownload=false;if(service!=null)service.reply(request,false);}).show();
     }
-    void fullscreen(){fullScreen=!fullScreen;WindowInsetsController controller=getWindow().getInsetsController();if(controller!=null){controller.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);if(fullScreen)controller.hide(WindowInsets.Type.systemBars());else controller.show(WindowInsets.Type.systemBars());}}
+    void fullscreen(){fullScreen=!fullScreen;if(Build.VERSION.SDK_INT<30){getWindow().getDecorView().setSystemUiVisibility(fullScreen?View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY:View.SYSTEM_UI_FLAG_VISIBLE);return;}WindowInsetsController controller=getWindow().getInsetsController();if(controller!=null){controller.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);if(fullScreen)controller.hide(WindowInsets.Type.systemBars());else controller.show(WindowInsets.Type.systemBars());}}
     @Override protected void onActivityResult(int request,int status,Intent result){
         super.onActivityResult(request,status,result);
         if(request!=97){files.result(request,status,result);return;}
@@ -118,6 +118,7 @@ public final class MainActivity extends Activity {
         websiteClip.addView(web,new FrameLayout.LayoutParams(width,height));
     }
     void displayRemote(ProfileBindings.Connection connection,String id,JSONObject layout,JSONObject panel){
+        if(Build.VERSION.SDK_INT<30){displayPanel(connection,id,layout,panel);return;}
         if(!layout.optBoolean("visible")||connection==null){websiteClip.setVisibility(View.GONE);return;}
         float density=getResources().getDisplayMetrics().density;
         int width=Math.round((float)layout.optDouble("width")*density),height=Math.round((float)layout.optDouble("height")*density);
@@ -136,11 +137,30 @@ public final class MainActivity extends Activity {
             websiteClip.addView(remoteView,new FrameLayout.LayoutParams(clipped,height));
         }else{remoteView.setLayoutParams(new FrameLayout.LayoutParams(clipped,height));if(changed&&remoteView.getHolder().getSurface().isValid())attachRemote();}
     }
+    JSONObject panelLayout,panelOptions;
+    void displayPanel(ProfileBindings.Connection connection,String id,JSONObject layout,JSONObject panel){
+        if(remoteConnection!=null&&(remoteConnection!=connection||!remoteId.equals(id)))remoteConnection.panel(remoteId,null,0,0,0,0,0);
+        remoteId=id;remoteConnection=connection;panelLayout=layout;panelOptions=panel;
+        updatePanel();
+    }
+    void updatePanel(){
+        if(remoteConnection==null||panelLayout==null)return;
+        IBinder token=root.getWindowToken();
+        float density=getResources().getDisplayMetrics().density;
+        int width=Math.round((float)panelLayout.optDouble("width")*density);
+        int height=Math.round((float)panelLayout.optDouble("height")*density);
+        int clip=width-(panelOptions.optBoolean("open")?Math.round((float)panelOptions.optDouble("width")*density):0);
+        int[] location=new int[2];ui.getLocationInWindow(location);
+        int x=location[0]+Math.round((float)panelLayout.optDouble("x")*density);
+        int y=location[1]+Math.round((float)panelLayout.optDouble("y")*density);
+        if(!foreground||!panelLayout.optBoolean("visible")||clip<=0||height<=0)token=null;
+        remoteConnection.panel(remoteId,token,x,y,width,height,clip);
+    }
     void attachRemote(){try{if(remoteConnection!=null&&remoteView.getHostToken()!=null)remoteConnection.surface(remoteId,remoteView.getHostToken(),remoteWidth,remoteHeight);}catch(Exception e){android.util.Log.e("Pipimao","独立窗口显示失败",e);}}
     void acceptSurface(String id,android.view.SurfaceControlViewHost.SurfacePackage surface){if(surface==null)return;if(remoteView!=null&&id.equals(remoteId))remoteView.setChildSurfacePackage(surface);else surface.release();}
     @Override public void onBackPressed(){if(service!=null)service.invokeUi("{\"id\":\"native-back\",\"method\":\"action\",\"args\":[\"back\"]}");else super.onBackPressed();}
-    @Override protected void onStart(){super.onStart();foreground=true;if(service!=null)service.foregroundChanged(this,true);}
-    @Override protected void onStop(){foreground=false;if(service!=null)service.foregroundChanged(this,false);super.onStop();}
+    @Override protected void onStart(){super.onStart();foreground=true;if(Build.VERSION.SDK_INT<30)root.post(this::updatePanel);if(service!=null)service.foregroundChanged(this,true);}
+    @Override protected void onStop(){foreground=false;if(Build.VERSION.SDK_INT<30)updatePanel();if(service!=null)service.foregroundChanged(this,false);super.onStop();}
     @Override protected void onDestroy(){
         if(pngSelection!=null){pngSelection.onReceiveValue(null);pngSelection=null;}
         if(service!=null)service.detach(this);

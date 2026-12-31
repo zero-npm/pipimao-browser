@@ -7,6 +7,8 @@
 
 Windows 桌面应用、Android 本地应用和供 iOS 浏览器访问的远程桌面共用 React 界面与脚本定义。Windows 和远程使用 Chromium，Android 使用系统 WebView。桌面和 Android 的脚本、书签及窗口配置存储在本机。
 
+从 0.4.24 开始，同一 APK 支持 Android 9 及以上版本。雷电 Android 9 的 WebView 91 会自动使用兼容模式，可在普通网页跨页录制、点击文字和填写表单。独立账号继续使用各自的网页进程和 Cookie。依赖隔离脚本环境的高级步骤会在执行前提示所需能力。
+
 ## 本地开发
 
 在 Windows 上使用 Node.js 22.12 或更高版本安装依赖。运行 `npm ci` 后，`npm run dev` 启动桌面应用，`npm test` 执行共享测试，`npm run typecheck` 检查类型。Android 构建需要 JDK 17 和 Android SDK 36，在本地配置 SDK 路径后运行 `android\gradlew.bat -p android :app:assembleCandidate`。远程版开发环境使用 Docker Compose，通过 `npm run cloud:up` 启动。

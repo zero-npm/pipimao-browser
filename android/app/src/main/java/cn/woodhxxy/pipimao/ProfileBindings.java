@@ -20,7 +20,7 @@ final class ProfileBindings {
         if(!name.matches("[a-zA-Z0-9_-]{1,100}"))throw new IllegalArgumentException("账号空间无效");
         int slot=slots.nextClearBit(0);if(slot>=100)throw new IllegalStateException("本机独立账号空间已达到100个上限");
         slots.set(slot);value=new Connection(name,slot);profiles.put(name,value);
-        Intent intent=new Intent().setClassName(owner,owner.getPackageName()+".Profile"+slot);
+        Intent intent=new Intent().setClassName(owner,ExecutionService.class.getPackage().getName()+".Profile"+slot);
         if(!owner.bindService(intent,value,Context.BIND_AUTO_CREATE|Context.BIND_IMPORTANT)){profiles.remove(name);slots.clear(slot);throw new IllegalStateException("无法启动独立账号空间");}
         owner.main.postDelayed(value.initTimeout,60000);
         return value;
@@ -95,6 +95,13 @@ final class ProfileBindings {
             if(!method.equals("cancel"))pending.add(id);
             Message request=Message.obtain(null,1);Bundle bundle=new Bundle();bundle.putString("json",new JSONObject().put("id",id).put("method",method).put("data",data).toString());request.setData(bundle);request.replyTo=receive;
             if(ready)ProfileTransport.send(remote,request);else queued.add(request);
+        }
+        void panel(String id,IBinder token,int x,int y,int width,int height,int clip){
+            Message request=Message.obtain(null,4);Bundle values=new Bundle();
+            values.putString("id",id);values.putBinder("token",token);values.putInt("x",x);values.putInt("y",y);
+            values.putInt("width",width);values.putInt("height",height);values.putInt("clip",clip);
+            request.setData(values);request.replyTo=receive;
+            try{if(ready)ProfileTransport.send(remote,request);else queued.add(request);}catch(RemoteException e){owner.error(id,"旧版窗口连接已断开");}
         }
         void surface(String id,IBinder token,int width,int height)throws Exception{
             Message request=Message.obtain(null,4);Bundle value=new Bundle();value.putString("id",id);value.putBinder("token",token);value.putInt("width",width);value.putInt("height",height);request.setData(value);request.replyTo=receive;if(ready)ProfileTransport.send(remote,request);else queued.add(request);

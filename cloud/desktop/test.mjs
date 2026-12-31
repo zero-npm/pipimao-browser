@@ -172,7 +172,7 @@ try{
   await viewerColor('red',0);await viewerColor('blue',2);mark('live webpage pixel changes are pushed through the VNC canvas in real time');
   const hiddenBefore=(await api('a','fixture')).map(r=>r.count);
   await a.evaluate(()=>{Object.defineProperty(document,'hidden',{configurable:true,value:true});document.dispatchEvent(new Event('visibilitychange'));});
-  await wait(3600);assert.equal((await api('a','resources')).vnc,false);assert.ok((await api('a','fixture')).every((r,i)=>r.count>hiddenBefore[i]));
+  await until(async()=>(await api('a','resources')).vnc===false,'hidden client releases the display transport',10000);assert.ok((await api('a','fixture')).every((r,i)=>r.count>hiddenBefore[i]));
   await until(()=>api('a','ui-motion').then(states=>states.flat().length>0&&states.flat().every(s=>s==='paused')),'only application UI animations pause offscreen');
   await a.evaluate(()=>{delete document.hidden;document.dispatchEvent(new Event('visibilitychange'));});
   await until(async()=>await a.locator('#status').isHidden()&&await a.locator('#screen canvas').count()===1,'visibility resume reconnect');
