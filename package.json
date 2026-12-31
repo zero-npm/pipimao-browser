@@ -21,6 +21,7 @@
     "test:ocr:linux": "node scripts/tasks.mjs test:ocr:linux",
     "test:ui": "node scripts/tasks.mjs test:ui",
     "pack": "node scripts/tasks.mjs pack",
+    "release:github": "python scripts/publish-github.py",
     "pack:candidate": "node scripts/tasks.mjs pack:candidate",
     "cloud:up": "node cloud/scripts/desktop.mjs up",
     "cloud:down": "node cloud/scripts/desktop.mjs down",

@@ -1,5 +1,10 @@
 # 皮皮猫浏览器
 
+## 下载安装
+
+[下载最新版 Windows 安装包（EXE）和 Android 安装包（APK）](https://github.com/zero-npm/pipimao-browser/releases/latest)。在发布页的 **Assets** 中选择对应系统的文件。各版本的源码和安装包可在[历史版本](https://github.com/zero-npm/pipimao-browser/releases)查看。
+
+
 Windows 桌面应用、Android 本地应用和供 iOS 浏览器访问的远程桌面共用 React 界面与脚本定义。Windows 和远程使用 Chromium，Android 使用系统 WebView。桌面和 Android 的脚本、书签及窗口配置存储在本机。
 
 ## 本地开发
