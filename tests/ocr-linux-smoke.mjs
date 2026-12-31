@@ -1,0 +1,12 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import {spawnSync} from 'node:child_process';
+import {build} from 'esbuild';
+import {ocrFixture} from './fixtures/ocr-image.mjs';
+const out=path.resolve('test-results/ocr-linux',new Date().toISOString().replaceAll(':','-'));await fs.mkdir(out,{recursive:true});
+await fs.writeFile(path.join(out,'fixture.png'),await ocrFixture());
+await build({entryPoints:['src/main/script-ocr.ts'],outfile:path.join(out,'ocr.cjs'),bundle:true,platform:'node',format:'cjs',target:'node24'});
+await fs.writeFile(path.join(out,'probe.cjs'),`const fs=require('node:fs'),assert=require('node:assert/strict');const {recognizeImage}=require('/probe/ocr.cjs');(async()=>{const image=fs.readFileSync('/probe/fixture.png'),results=await Promise.all([0,1,2].map(()=>recognizeImage(image,20000,new AbortController().signal,true)));for(const result of results.slice(0,2)){assert.equal(result.available,true,JSON.stringify(result));assert.match(result.text,/TEST\\s*1234/i);assert.match(result.text,/98/);assert.ok(result.lines.length);}assert.equal(results[2].available,false);assert.match(results[2].message,/正忙/);console.log(JSON.stringify({passed:true,platform:process.platform,network:'none',concurrencyLimit:2,results}));})().catch(e=>{console.error(e.stack);process.exitCode=1;});`);
+const result=spawnSync('docker',['run','--rm','--network','none','--read-only','--cap-drop','ALL','--security-opt','no-new-privileges','--cpus','2','--memory','512m','--pids-limit','64','--tmpfs','/tmp:rw,noexec,nosuid,size=32m','--mount',`type=bind,source=${out},target=/probe,readonly`,'--entrypoint','node','pipimao-desktop:0.1.0','/probe/probe.cjs'],{encoding:'utf8',timeout:60000});
+if(result.status!==0)throw Error(result.stderr||result.stdout||result.error?.message||'Linux OCR failed');
+const report=JSON.parse(result.stdout.trim());await fs.writeFile(path.join(out,'result.json'),JSON.stringify(report,null,2));console.log('PASS offline Linux OCR and bounded concurrency: '+out);

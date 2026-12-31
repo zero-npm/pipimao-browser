@@ -1,0 +1,86 @@
+plugins { id 'com.android.application' }
+def appVersion = new groovy.json.JsonSlurper().parse(rootProject.file('../package.json')).version
+if (!(appVersion ==~ /(0|[1-9]\d{0,4})\.(0|[1-9]\d?)\.(0|[1-9]\d?)/)) throw new GradleException('版本号须为 major.minor.patch，minor 和 patch 各最多两位')
+def (major, minor, patch) = appVersion.tokenize('.').collect { it.toInteger() }
+def signingVars = ['PIPIMAO_ANDROID_KEYSTORE','PIPIMAO_ANDROID_KEY_ALIAS','PIPIMAO_ANDROID_STORE_PASSWORD','PIPIMAO_ANDROID_KEY_PASSWORD'].collect { System.getenv(it) }
+if (signingVars.any() && !signingVars.every()) throw new GradleException('Android 正式签名配置不完整')
+android {
+    namespace 'cn.woodhxxy.pipimao'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'cn.woodhxxy.pipimao'
+        minSdk 30
+        targetSdk 36
+        versionCode major * 10000 + minor * 100 + patch
+        versionName appVersion
+    }
+    buildFeatures { buildConfig true }
+    signingConfigs {
+        if(signingVars.every()) {
+            production {
+                storeFile file(signingVars[0])
+                keyAlias signingVars[1]
+                storePassword signingVars[2]
+                keyPassword signingVars[3]
+            }
+        }
+    }
+    buildTypes {
+        release {
+            debuggable false
+            minifyEnabled true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            if(signingVars.every()) signingConfig signingConfigs.production
+        }
+        candidate {
+            initWith release
+            signingConfig signingConfigs.debug
+            matchingFallbacks = ['release']
+        }
+        regression {
+            initWith release
+            debuggable true
+            signingConfig signingConfigs.debug
+            matchingFallbacks = ['release']
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    sourceSets.main.assets.srcDirs += ['build/generated/pipimao-assets']
+    sourceSets.main.res.srcDirs += ['build/generated/pipimao-res']
+    sourceSets.main.java.srcDirs += ['build/generated/profile-java']
+    sourceSets.main.manifest.srcFile 'build/generated/profile-AndroidManifest.xml'
+}
+dependencies {
+    implementation 'androidx.webkit:webkit:1.16.0'
+    implementation 'com.squareup.okhttp3:okhttp:4.12.0'
+    implementation 'com.google.mlkit:text-recognition-chinese:16.0.1'
+}
+tasks.register('prepareSharedAssets', Exec) {
+    workingDir rootProject.projectDir.parentFile
+    commandLine 'node', 'scripts/tasks.mjs', 'android:assets'
+    inputs.dir '../../src'
+    inputs.file '../../package.json'
+    inputs.file '../../package-lock.json'
+    inputs.file '../../vite.config.ts'
+    inputs.file '../../tsconfig.json'
+    inputs.file '../../scripts/tasks.mjs'
+    inputs.file '../../scripts/build-main.mjs'
+    inputs.file 'src/main/AndroidManifest.xml'
+    inputs.file '../../scripts/build-android.mjs'
+    outputs.dir 'build/generated/pipimao-assets'
+    outputs.dir 'build/generated/pipimao-res'
+    outputs.dir 'build/generated/profile-java'
+    outputs.file 'build/generated/profile-AndroidManifest.xml'
+}
+tasks.named('preBuild').configure { dependsOn 'prepareSharedAssets' }
+
+['release','candidate','regression'].each { variant ->
+    def audit = tasks.register("audit${variant.capitalize()}Apk", Exec) {
+        workingDir rootProject.projectDir.parentFile
+        commandLine 'node','scripts/audit-release.mjs', "android/app/build/outputs/apk/${variant}"
+    }
+    tasks.matching { it.name == "assemble${variant.capitalize()}" }.configureEach { finalizedBy audit }
+}

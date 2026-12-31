@@ -1,0 +1,37 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>多窗口独立脚本负载</title><style>body{margin:12px;font:14px sans-serif;background:#faf9f6;color:#343a30}button{padding:12px}#rows{height:420px;overflow:auto}#rows div{height:18px}canvas{width:220px;height:100px}</style>
+<h2>多窗口独立脚本负载</h2><button id="tick">执行测试</button><p id="count">0</p><input id="field" placeholder="独立输入"><canvas id="canvas" width="220" height="100" hidden></canvas><div id="rows"></div>
+<script>
+const params=new URLSearchParams(location.search),identity=params.get('id'),kind=params.get('kind')||'dom';
+let count=0,last=0;const initialOwner=localStorage.getItem('owner');if(!initialOwner)localStorage.setItem('owner',identity);
+const stats=window.__capacity={identity,kind,count:0,errors:initialOwner&&initialOwner!==identity?1:0,hist:Array(400).fill(0),actionMs:0,maxGap:0,frames:0,started:Date.now()};
+if(params.has('probe')){
+  stats.taps=[0,0];
+  for(let i=0;i<2;i++){
+    const button=document.createElement('button');
+    button.textContent='点 '+(i+1);
+    Object.assign(button.style,{position:'fixed',zIndex:3,top:'calc(42% + '+(i*34)+'px)',left:'16px',width:'84px',height:'30px',padding:'0',border:'0',color:'white',background:'#de1550'});
+    button.onclick=()=>{stats.taps[i]++;button.style.background=stats.taps[i]%2?'#164ddc':'#de1550';};
+    document.body.append(button);
+  }
+  const link=document.createElement('a');link.target='_blank';link.href='?id='+encodeURIComponent(identity)+'&landed=1';link.textContent='在新窗口打开';
+  Object.assign(link.style,{position:'fixed',top:'56%',left:'16px',background:'#ffee16',padding:'6px',zIndex:3});document.body.append(link);
+}
+Object.defineProperty(stats,'reset',{value:()=>{stats.count=0;stats.hist.fill(0);stats.actionMs=0;stats.maxGap=0;stats.frames=0;stats.started=Date.now();last=0;}});
+const rows=document.querySelector('#rows');for(let i=0;i<1500;i++){const row=document.createElement('div');row.textContent='测试数据 '+i;rows.append(row);}
+document.cookie='windowOwner='+encodeURIComponent(identity)+'; SameSite=Lax';
+document.querySelector('#tick').onclick=()=>{const now=performance.now();if(last){const gap=now-last;stats.hist[Math.min(399,Math.floor(gap/50))]++;stats.maxGap=Math.max(stats.maxGap,gap);}last=now;const start=performance.now();for(let i=0;i<250;i++)rows.children[(count*250+i)%1500].textContent='状态 '+count+' 行 '+i;count++;stats.count++;localStorage.setItem('count',String(count));document.querySelector('#count').textContent=count;if(localStorage.getItem('owner')!==identity||!document.cookie.includes('windowOwner='+encodeURIComponent(identity)))stats.errors++;stats.actionMs+=performance.now()-start;};
+if(['color','template','mixed'].includes(kind)){
+  const button=document.querySelector('#tick');
+  Object.assign(button.style,{background:'#236ab1',border:'0',borderRadius:'0',color:'#236ab1'});
+  if(kind==='template'){
+    const tile=document.createElement('canvas');tile.width=tile.height=12;
+    Object.assign(tile.style,{position:'absolute',left:'20px',top:'72px',width:'12px',height:'12px',pointerEvents:'none'});
+    document.body.append(tile);
+    const ctx=tile.getContext('2d');
+    ctx.fillStyle='#341b67';ctx.fillRect(0,0,12,12);
+    ctx.fillStyle='#f4ca1a';ctx.fillRect(4,0,1,12);ctx.fillRect(0,7,12,1);ctx.fillRect(0,0,3,2);
+  }
+}
+if(kind==='canvas'){const canvas=document.querySelector('canvas');canvas.hidden=false;const context=canvas.getContext('2d');function draw(t){stats.frames++;context.fillStyle='#d9e7cf';context.fillRect(0,0,220,100);for(let i=0;i<120;i++){context.fillStyle=`hsl(${i*7+t/20},45%,55%)`;context.fillRect((i*13+t/20)%220,(i*7)%100,8,8);}requestAnimationFrame(draw);}requestAnimationFrame(draw);}
+if(kind==='webgl'){const canvas=document.querySelector('canvas');canvas.hidden=false;const gl=canvas.getContext('webgl2')||canvas.getContext('webgl');if(!gl){stats.errors++;stats.graphics={available:false};}else{const debug=gl.getExtension('WEBGL_debug_renderer_info');stats.graphics={available:true,version:gl.getParameter(gl.VERSION),renderer:debug?gl.getParameter(debug.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER)};canvas.addEventListener('webglcontextlost',()=>stats.errors++);function draw(t){stats.frames++;gl.clearColor((Math.sin(t/1000)+1)/2,.3,.6,1);gl.clear(gl.COLOR_BUFFER_BIT);if(stats.frames%30===0){const pixel=new Uint8Array(4);gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel);if(pixel[3]!==255||gl.getError()!==gl.NO_ERROR)stats.errors++;}requestAnimationFrame(draw);}requestAnimationFrame(draw);}}
+</script></html>

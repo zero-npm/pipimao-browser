@@ -1,0 +1,15 @@
+**/node_modules
+.tools
+.git
+analysis
+prototypes
+test-results
+release
+docs
+ios
+android
+dist-electron
+dist-renderer
+cloud/dist
+**/__pycache__
+*.log

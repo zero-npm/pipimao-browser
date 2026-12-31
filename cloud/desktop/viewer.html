@@ -1,0 +1,11 @@
+<!doctype html><html lang="zh-CN"><head><link rel="icon" href="/pipimao.png"><link rel="apple-touch-icon" href="/pipimao.png"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>皮皮猫浏览器</title><link rel="stylesheet" href="/viewer.css"><script type="module" src="/viewer.js"></script></head><body>
+<div id="screen" aria-label="皮皮猫浏览器应用窗口"></div><div id="inputs"></div><div id="status" role="status">正在打开皮皮猫浏览器…</div>
+<button id="account" hidden aria-label="账号与登录"></button>
+<section id="auth" hidden aria-label="账号入口"><div class="auth-card" role="dialog" aria-modal="true" aria-labelledby="auth-title">
+<div class="auth-cat"><img width="54" height="54" src="/pipimao.png" alt=""></div><div class="auth-brand">PIPIMAO BROWSER</div><h1 id="auth-title">欢迎来到皮皮猫</h1><p id="auth-description"></p>
+<div id="auth-tabs" role="tablist" aria-label="登录或注册"><button type="button" role="tab" data-auth-mode="login">登录</button><button type="button" role="tab" data-auth-mode="register">注册</button></div>
+<form id="auth-form"><label>用户名<input name="username" autocomplete="username" required minlength="3" maxlength="32" placeholder="输入用户名"></label><label>密码<input name="password" type="password" autocomplete="current-password" required maxlength="128" placeholder="输入密码"></label><small id="password-hint" hidden>15–128 位，可使用中文或空格。</small><button id="auth-submit" class="auth-primary" type="submit">登录</button></form>
+<form id="activation" hidden><label>远程激活码<input name="code" autocomplete="off" autocapitalize="characters" maxlength="39" required></label><button class="auth-primary">绑定到当前账号</button></form>
+<div id="auth-actions" hidden><button id="auth-retry" class="auth-primary">进入我的环境</button><button id="logout" class="auth-secondary">退出登录</button></div>
+<p id="auth-error" role="alert"></p><button id="guest" class="auth-secondary">游客体验</button><p class="guest-note">远程窗口需登录并绑定激活码。游客可先进入账号入口。</p><button id="auth-cancel" class="auth-link" hidden>返回应用</button>
+</div></section></body></html>

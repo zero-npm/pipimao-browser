@@ -1,0 +1,2 @@
+/** Test fixture; one optional string parameter. */
+function main(message) { zd.setPlugState(message || 'compat fixture'); return 'done'; }

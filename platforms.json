@@ -1,0 +1,12 @@
+{
+  "uiEntry": "src/renderer/main.tsx",
+  "sharedContracts": "src/shared/types.ts",
+  "sourceRoots": ["src", "src/renderer/public/pipimao.png", "src/renderer/public/pipimao.svg", "scripts/pipimao.ico", "scripts/build-android.mjs", "scripts/build-main.mjs", "scripts/tasks.mjs", "scripts/native-installers.mjs", "scripts/windows-installer.nsi", "scripts/package-hardened.mjs", "scripts/audit-release.mjs", "scripts/sync-runtime-deps.mjs", "vite.config.ts", "tsconfig.json", "cloud/desktop", "cloud/egress", "cloud/scripts", "cloud/deploy/seccomp_profile.json", "package.json", "package-lock.json", "android"],
+  "sync": {"windows": [], "android": [], "remote": ["scripts", "settings", "bookmarks", "history", "windowDefinitions"]},
+  "deviceLocal": ["siteCookies", "siteSessions", "sitePasswords", "runningTasks"],
+  "applications": [
+    {"id": "windows", "name": "Windows EXE", "host": "src/main/main.ts", "receipt": "release/platform-receipts/windows.json"},
+    {"id": "android", "name": "Android APK", "host": "android/app/src/main/AndroidManifest.xml", "receipt": "release/platform-receipts/android.json"},
+    {"id": "remote", "name": "iOS 远程", "host": "cloud/desktop/worker.mjs", "receipt": "release/platform-receipts/remote.json"}
+  ]
+}

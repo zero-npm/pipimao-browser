@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head><link rel="icon" href="/pipimao.png"><link rel="apple-touch-icon" href="/pipimao.png">
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>远程服务管理 · 皮皮猫</title>
+    <link rel="stylesheet" href="/admin.css" />
+    <script type="module" src="/admin.js"></script>
+  </head>
+  <body>
+    <header>
+      <div><strong>皮皮猫</strong><span>远程服务管理</span></div>
+      <button id="signout" hidden>退出管理</button>
+    </header>
+    <main>
+      <section id="login">
+        <h1>管理员登录</h1>
+        <form id="sign-in">
+          <label
+            >管理密钥<input
+              name="password"
+              type="password"
+              autocomplete="current-password"
+              required /></label
+          ><button>登录</button>
+        </form>
+      </section>
+      <p role="status" id="notice"></p>
+      <div id="dashboard" hidden>
+        <h1>远程用户名额</h1>
+        <div class="metrics">
+          <div><span>已激活账号</span><strong id="active"></strong></div>
+          <div><span>可新分配名额</span><strong id="available"></strong></div>
+          <div>
+            <span>已绑定 / 已配置容器</span><strong id="reserved"></strong>
+          </div>
+        </div>
+        <div class="settings">
+          <section>
+            <h2>人数上限</h2>
+            <form id="quota">
+              <label
+                >允许激活的账号数<input
+                  name="limit"
+                  type="number"
+                  min="0"
+                  step="1"
+                  required /></label
+              ><button>保存上限</button>
+            </form>
+            <p>停用账号会保留其独立容器和资料。</p>
+          </section>
+          <section>
+            <h2>生成远程桌面激活码</h2>
+            <form id="issue">
+              <label
+                >数量<input
+                  name="count"
+                  type="number"
+                  value="1"
+                  min="1"
+                  max="100"
+                  required /></label
+              ><label
+                >指定已注册账号（可选）<input
+                  name="username"
+                  maxlength="32" /></label
+              ><button>生成</button>
+            </form>
+            <div id="new-codes" hidden>
+              <label
+                >完整激活码仅在本次显示<textarea
+                  id="issued"
+                  readonly
+                  rows="3"
+                ></textarea></label
+              ><button type="button" id="copy">复制激活码</button>
+            </div>
+          </section>
+        </div>
+        <section>
+          <div class="heading">
+            <h2>激活码</h2>
+            <button id="refresh">刷新</button>
+          </div>
+          <label class="search"
+            >筛选<input id="search" type="search" placeholder="尾号或账号"
+          /></label>
+          <div class="scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>尾号</th>
+                  <th>状态</th>
+                  <th>绑定 / 指定账号</th>
+                  <th>绑定时间</th>
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody id="codes"></tbody>
+            </table>
+          </div>
+        </section>
+        <section aria-labelledby="ads-title">
+          <div class="heading"><h2 id="ads-title">首页广告</h2><button id="ad-add" type="button">新增广告</button></div>
+          <form id="ad-layout"><div id="ad-row-settings"></div><button id="ad-row-add" type="button">添加一行</button><button type="submit">保存布局</button>
+          </form>
+          <div id="ad-preview" aria-label="首页布局预览"></div>
+          <div class="scroll"><table><thead><tr><th>推广网站</th><th>状态</th><th>操作</th></tr></thead><tbody id="ad-rows"></tbody></table></div>
+        </section>
+        <section>
+          <h2>账号</h2>
+          <div class="scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>用户名</th>
+                  <th>远程授权</th>
+                  <th>固定容器</th><th>EXE 窗口</th><th>APK 窗口</th><th>远程窗口</th><th>窗口配额</th>
+                </tr>
+              </thead>
+              <tbody id="users"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+      <dialog id="ad-editor"><form id="ad-form">
+        <h2 id="ad-caption">新增广告</h2>
+        <label>网站名称<input name="title" maxlength="64" required></label>
+        <label>目标网址<input name="url" type="url" maxlength="2048" placeholder="https://" required></label>
+        <label class="ad-enabled"><input name="enabled" type="checkbox">在首页显示</label>
+        <p id="ad-error" role="status"></p>
+        <div><button type="submit">保存广告</button> <button type="button" id="ad-cancel">取消</button></div>
+      </form></dialog>
+      <dialog id="seat-editor"><form id="seat-form"><h2 id="seat-title"></h2>
+        <label>应用平台<select name="platform"><option value="remote" selected>远程</option><option value="windows">Windows EXE</option><option value="android">Android APK</option></select></label>
+        <label>窗口数量<input name="count" type="number" min="0" max="100" required></label>
+        <p>到期时间使用当前设备的本地时间，留空表示长期有效。</p><div id="seat-dates"></div>
+        <p id="seat-error" role="status"></p><button type="submit">保存</button> <button type="button" id="seat-default">恢复平台默认值</button> <button type="button" id="seat-close">关闭</button>
+      </form></dialog>
+    </main>
+  </body>
+</html>

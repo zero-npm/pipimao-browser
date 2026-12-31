@@ -1,0 +1,99 @@
+x-isolated: &isolated
+  image: pipimao-desktop:0.1.0
+  restart: unless-stopped
+  init: true
+  read_only: true
+  cap_drop: [ALL]
+  security_opt:
+    - no-new-privileges:true
+    - seccomp:../deploy/seccomp_profile.json
+  tmpfs:
+    - /tmp:rw,nosuid,nodev,size=268435456,mode=1777
+    - /run:rw,nosuid,nodev,size=16777216,mode=1777
+  cpus: ${PIPIMAO_DESKTOP_CPUS:-2.0}
+  mem_limit: ${PIPIMAO_DESKTOP_MEMORY:-2g}
+  memswap_limit: ${PIPIMAO_DESKTOP_MEMORY:-2g}
+  pids_limit: 4096
+  shm_size: 256m
+  stop_grace_period: 20s
+  healthcheck:
+    test: [CMD, node, -e, "fetch('http://127.0.0.1:3000/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+    start_period: 120s
+    interval: 10s
+    timeout: 5s
+    retries: 3
+services:
+  desktop-a:
+    <<: *isolated
+    environment:
+      PIPIMAO_TOKEN: ${PIPIMAO_TOKEN_A:?Run setup first}
+      PIPIMAO_TEST_MODE: ${PIPIMAO_TEST_MODE:-0}
+      PIPIMAO_CLOUD_PROXY: http://edge-a:3128
+      LP_NUM_THREADS: ${PIPIMAO_RASTER_THREADS:-1}
+      PIPIMAO_GL_BACKEND: ${PIPIMAO_GL_BACKEND:-mesa}
+    volumes: ["desktop-a:/home/pwuser/data"]
+    networks: [tenant-a]
+  desktop-b:
+    <<: *isolated
+    environment:
+      PIPIMAO_TOKEN: ${PIPIMAO_TOKEN_B:?Run setup first}
+      PIPIMAO_TEST_MODE: ${PIPIMAO_TEST_MODE:-0}
+      PIPIMAO_CLOUD_PROXY: http://edge-b:3128
+      LP_NUM_THREADS: ${PIPIMAO_RASTER_THREADS:-1}
+      PIPIMAO_GL_BACKEND: ${PIPIMAO_GL_BACKEND:-mesa}
+    volumes: ["desktop-b:/home/pwuser/data"]
+    networks: [tenant-b]
+  edge-a:
+    image: pipimao-desktop:0.1.0
+    restart: unless-stopped
+    command: [node, cloud/egress/proxy.mjs]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    cpus: 0.25
+    mem_limit: 128m
+    environment:
+      PIPIMAO_TEST_MODE: "${PIPIMAO_TEST_MODE:-0}"
+    networks: [tenant-a, outside-a]
+  edge-b:
+    image: pipimao-desktop:0.1.0
+    restart: unless-stopped
+    command: [node, cloud/egress/proxy.mjs]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    cpus: 0.25
+    mem_limit: 128m
+    environment:
+      PIPIMAO_TEST_MODE: "${PIPIMAO_TEST_MODE:-0}"
+    networks: [tenant-b, outside-b]
+  portal:
+    image: pipimao-desktop:0.1.0
+    restart: unless-stopped
+    command: [flock, --exclusive, --nonblock, --no-fork, /home/pwuser/data/.identity.lock, node, cloud/desktop/portal.mjs]
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    cpus: 0.5
+    mem_limit: 256m
+    ports: ["127.0.0.1:${PIPIMAO_PORT:-18080}:3000"]
+    environment:
+      PIPIMAO_ORIGIN: http://127.0.0.1:${PIPIMAO_PORT:-18080}
+      PIPIMAO_TOKEN_A: ${PIPIMAO_TOKEN_A}
+      PIPIMAO_TOKEN_B: ${PIPIMAO_TOKEN_B}
+      PIPIMAO_ADMIN: ${PIPIMAO_DESKTOP_ADMIN}
+      PIPIMAO_ACTIVATION_ADMIN: ${PIPIMAO_ACTIVATION_ADMIN:-}
+      PIPIMAO_TEST_MODE: ${PIPIMAO_TEST_MODE:-0}
+    volumes: ["portal:/home/pwuser/data"]
+    networks: [tenant-a, tenant-b, ingress]
+networks:
+  tenant-a: { internal: true }
+  tenant-b: { internal: true }
+  outside-a: {}
+  outside-b: {}
+  ingress: {}
+volumes:
+  desktop-a: {}
+  desktop-b: {}
+  portal: {}

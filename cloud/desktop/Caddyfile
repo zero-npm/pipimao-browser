@@ -1,0 +1,19 @@
+{
+  admin off
+}
+
+{$PIPIMAO_PUBLIC_HOST} {
+  tls {
+    issuer acme {
+      dir https://acme-v02.api.letsencrypt.org/directory
+    }
+  }
+  encode gzip
+  header Strict-Transport-Security "max-age=86400"
+  @private path /__test/* /internal/*
+  respond @private 404
+  reverse_proxy portal:3000 {
+    header_up X-Pipimao-Proxy {$PIPIMAO_PROXY_KEY}
+    header_up X-Forwarded-For {remote_host}
+  }
+}

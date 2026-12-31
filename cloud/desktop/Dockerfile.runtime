@@ -1,0 +1,27 @@
+ARG RUNTIME_SOURCE=pipimao-desktop:build
+FROM ${RUNTIME_SOURCE} AS runtime
+FROM ubuntu:24.04@sha256:541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e7904249ed82f09
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update -o Acquire::ForceIPv4=true && apt-get install -y --no-install-recommends \
+    ca-certificates xvfb xauth x11vnc openbox dbus-x11 xdotool util-linux \
+    tesseract-ocr tesseract-ocr-eng tesseract-ocr-chi-sim \
+    libnss3 libatk1.0-0t64 libatk-bridge2.0-0t64 libdrm2 libxkbcommon0 \
+    libxcomposite1 libxdamage1 libxrandr2 libgbm1 libasound2t64 libgtk-3-0t64 libxss1 libxshmfence1 \
+    && rm -rf /var/lib/apt/lists/* \
+    && if id ubuntu >/dev/null 2>&1; then userdel ubuntu; fi \
+    && useradd --uid 1000 --user-group --create-home pwuser
+# Keep the existing application volume ownership used by the original runtime.
+RUN groupmod --gid 1001 pwuser && usermod --uid 1001 --gid 1001 pwuser
+COPY --from=runtime /usr/local/bin/node /usr/local/bin/node
+COPY --from=runtime /usr/share/fonts /usr/share/fonts
+COPY --from=runtime /etc/fonts /etc/fonts
+COPY --from=runtime /usr/lib/x86_64-linux-gnu/libatomic.so.1* /usr/lib/x86_64-linux-gnu/
+COPY --from=runtime /usr/lib/x86_64-linux-gnu/libEGL*.so* /usr/lib/x86_64-linux-gnu/
+COPY --from=runtime /usr/share/glvnd/egl_vendor.d /usr/share/glvnd/egl_vendor.d
+WORKDIR /app
+COPY --from=runtime /app /app
+RUN mkdir -p /home/pwuser/data/home /home/pwuser/data/electron /home/pwuser/data/downloads /home/pwuser/data/scripts \
+    && chown -R pwuser:pwuser /home/pwuser/data
+ENV HOME=/home/pwuser/data/home DISPLAY=:99
+USER pwuser
+CMD ["flock", "--exclusive", "--nonblock", "--no-fork", "/home/pwuser/data/.desktop.lock", "node", "cloud/desktop/worker.mjs"]
